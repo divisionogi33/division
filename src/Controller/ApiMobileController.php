@@ -1735,6 +1735,9 @@ class ApiMobileController extends AbstractController
                 $items[] = [
                     'id' => $u->getId(),
                     'email' => (string) $u->getEmail(),
+                    'firstName' => method_exists($u, 'getFirstName') ? (string) ($u->getFirstName() ?? '') : '',
+                    'lastName' => method_exists($u, 'getLastName') ? (string) ($u->getLastName() ?? '') : '',
+                    'militaryRank' => method_exists($u, 'getMilitaryRank') ? (string) ($u->getMilitaryRank() ?? '') : '',
                     'label' => $label !== '' ? $label : '(без име)',
                     'position' => method_exists($u, 'getPosition') ? (string) ($u->getPosition() ?? '') : '',
                     'isAdmin' => $this->isAdminUser($u),
@@ -1749,6 +1752,36 @@ class ApiMobileController extends AbstractController
         } catch (\Throwable $e) {
             return $this->mobileJson(['ok' => false, 'error' => $e->getMessage()], 500);
         }
+    }
+    #[Route('/admin/users/{id}/update', name: 'api_mobile_admin_user_update', methods: ['POST'])]
+    public function adminUpdateUser(User $user, Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $admin = $this->authenticate($request, $em);
+        if (!$admin) {
+            return $this->mobileJson(['ok' => false, 'error' => 'Неоторизиран достъп.'], 401);
+        }
+        if (!$this->isAdminUser($admin)) {
+            return $this->mobileJson(['ok' => false, 'error' => 'Нямате администраторски права.'], 403);
+        }
+
+        $data = json_decode($request->getContent(), true) ?? [];
+        $firstName = trim((string) ($data['firstName'] ?? ''));
+        $lastName = trim((string) ($data['lastName'] ?? ''));
+        $rank = trim((string) ($data['militaryRank'] ?? ''));
+        $position = trim((string) ($data['position'] ?? ''));
+
+        if ($firstName === '') {
+            return $this->mobileJson(['ok' => false, 'error' => 'Името е задължително.'], 400);
+        }
+
+        if (method_exists($user, 'setFirstName')) $user->setFirstName($firstName);
+        if (method_exists($user, 'setLastName')) $user->setLastName($lastName);
+        if (method_exists($user, 'setMilitaryRank')) $user->setMilitaryRank($rank !== '' ? $rank : null);
+        if (method_exists($user, 'setPosition')) $user->setPosition($position !== '' ? $position : null);
+
+        $em->flush();
+
+        return $this->mobileJson(['ok' => true, 'message' => 'Данните на служителя са обновени.']);
     }
 
     #[Route('/admin/users/{id}/approve', name: 'api_mobile_admin_user_approve', methods: ['POST'])]
